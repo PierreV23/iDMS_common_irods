@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 from dataclasses import asdict
 
-from idms.common.irods.irods_helper import irodsConnect
+from irods.session import iRODSSession
+
 from idms.common.irods.irods_structured_metadata import (
     is_namespace_valid,
     add_json_to_object,
@@ -25,13 +26,7 @@ def get_irods_session(args):
     """Helper to initialize python-irods-client session using CLI arguments."""
     print(f"Connecting to iRODS (Env File: {args.irods_env_file}, Auth File: {args.irods_auth_file})", file=sys.stderr)
 
-    session_params = {
-                        'irodsfile': args.irods_env_file,
-                        'use_ssl': True,
-                        'refresh_time': 3600,
-                        'irods_authentication_file': args.irods_auth_file
-    }   
-    return irodsConnect(**session_params)
+    return iRODSSession(irods_env_file=args.irods_env_file, irods_authentication_file=args.irods_auth_file)
 
 
 
