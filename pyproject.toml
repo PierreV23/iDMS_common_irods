@@ -9,10 +9,13 @@ dynamic = ["version"]
 requires-python = ">=3.10"
 description = "Utilities to work with IRODS components (AVUs, physical objects, etc.)"
 dependencies = [
-    "idms-common-constants>=0.0.8",
+    "idms-common-constants>=0.0.15",
     "python-irodsclient",
     "APScheduler"
 ]
+
+[project.scripts]
+imetadoc = "idms.common.irods.cli.imetadoc:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
