@@ -9,7 +9,7 @@ dynamic = ["version"]
 requires-python = ">=3.10"
 description = "Utilities to work with IRODS components (AVUs, physical objects, etc.)"
 dependencies = [
-    "idms-common-constants>=0.0.15",
+    "idms-common-constants>=0.0.16",
     "python-irodsclient",
     "APScheduler"
 ]
