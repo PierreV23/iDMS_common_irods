@@ -1,0 +1,78 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python Debugger: Current File",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "justMyCode": false
+        },
+        {
+            "name": "imetadoc: add metadata",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "idms.common.irods.cli.imetadoc",
+            "args": [
+                "add",
+                "/rivmZone_acc_01/home/thiedej/flat-vibration",
+                "--file", "./meta.json",
+                "--namespace", "stefan*1",
+                "--uri", "http://this.is.my.schema.of.this.thing",
+                "--schema", "/zone/system/schemata/schema.json",
+                "--irods-env-file", "/home/thiedej/.irods/irods_environment.json",
+                "--irods-auth-file", "/home/thiedej/.irods/.irodsA"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "imetadoc: get metadata",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "idms.common.irods.cli.imetadoc",
+            "args": [
+                "get",
+                "/rivmZone_acc_01/home/thiedej/flat-vibration",
+                "--namespace", "stefan-1",
+                "--irods-env-file", "/home/thiedej/.irods/irods_environment.json",
+                "--irods-auth-file", "/home/thiedej/.irods/.irodsA"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "imetadoc: remove metadata",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "idms.common.irods.cli.imetadoc",
+            "args": [
+                "del",
+                "/rivmZone_acc_01/home/thiedej/flat-vibration",
+                "--namespace", "rivm",
+                "--irods-env-file", "/home/thiedej/.irods/irods_environment.json",
+                "--irods-auth-file", "/home/thiedej/.irods/.irodsA"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "imetadoc: get namespaces",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "idms.common.irods.cli.imetadoc",
+            "args": [
+                "namespaces",
+                "/rivmZone_acc_01/home/thiedej/flat-vibration",
+                "--irods-env-file", "/home/thiedej/.irods/irods_environment.json",
+                "--irods-auth-file", "/home/thiedej/.irods/.irodsA"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
+        }
+        ]
+}
