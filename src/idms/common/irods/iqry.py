@@ -1,9 +1,24 @@
 import json
 import os
-from irods.models import Collection, CollectionMeta, DataObject, DataObjectMeta, User, UserMeta, Resource, ResourceMeta
-from irods.meta import iRODSMeta, AVUOperation
+
 from irods.column import Criterion
-from irods.exception import CAT_NO_ACCESS_PERMISSION, CollectionDoesNotExist, DataObjectDoesNotExist
+from irods.exception import (
+    CAT_NO_ACCESS_PERMISSION,
+    CollectionDoesNotExist,
+    DataObjectDoesNotExist,
+)
+from irods.meta import AVUOperation, iRODSMeta
+from irods.models import (
+    Collection,
+    CollectionMeta,
+    DataObject,
+    DataObjectMeta,
+    Resource,
+    ResourceMeta,
+    User,
+    UserMeta,
+)
+
 
 def qusermeta(irods_session, user_name):
     #with irods_manager.session() as session:
@@ -153,7 +168,7 @@ def qcollchildren(irods_session, collection):
 
 def qcolldataobjects(irods_session, collection):
     #with irods_manager.session() as session:
-    q = irods_session.query(DataObject.name, DataObject.owner_name, DataObject.size).min(
+    q = irods_session.query(DataObject).min(
         DataObject.create_time).filter(
         Criterion('=', Collection.name, collection))
     result = [r for r in q]
