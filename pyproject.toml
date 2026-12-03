@@ -19,7 +19,7 @@ imetadoc = "idms.common.irods.cli.imetadoc:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["idms.common.irods*"]
+include = ["idms.common.irods*", "idms.common.model*"]
 
 [tool.uv.sources]
 # only works for gitlab ci/cd during uv sync

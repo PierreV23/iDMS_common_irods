@@ -1,18 +1,24 @@
 
 import argparse
 import json
+import yaml
 import sys
 from pathlib import Path
-import re
-
-from jsonavu.avu2json import RE_UNIT
+from dataclasses import asdict
 
 from idms.common.irods.irods_helper import irodsConnect
 from idms.common.irods.irods_structured_metadata import (
+    is_namespace_valid,
     add_json_to_object,
     get_all_metadata_as_json,
     get_all_namespaces,
-    remove_json_from_object
+    get_namespace,
+    remove_json_from_object,
+    rename_namespace
+)
+
+from idms.common.model.dataclasses import (
+    _json_default 
 )
 
 def get_irods_session(args):
@@ -28,23 +34,24 @@ def get_irods_session(args):
     return irodsConnect(**session_params)
 
 
-def valid_namespace( namespace: str) -> bool:
-    pattern = re.compile(RE_UNIT)
-    fake_unit = f"{namespace}_0_s"
-    unit = pattern.match(fake_unit)
 
-    if not unit:
-        print(f"THE NAMESPACE IDENTIFIER '{namespace}' IS NOT VALID!", file=sys.stderr)
-        sys.exit(1)
-        #return False
-    return namespace
 
 
 def handle_add(args):
     irods_session = get_irods_session(args)
-    with open( args.file, "r", encoding="utf-8") as f:
-        data = json.load(f)
-        add_json_to_object( irods_session, args.irods_path, data, args.namespace, args.schema, args.uri)
+    file_path = Path(args.file)
+    suffix = file_path.suffix.lower()
+
+    data = None
+    with open( file_path, "r", encoding="utf-8") as f:
+        if suffix in (".yaml", ".yml"):
+            data = yaml.safe_load(f)
+        if suffix == ".json":
+            data = json.load(f)
+        else:
+            print(f"Unsupported file extension '{suffix}' for '{file_path}'. Use .json, .yaml, or .yml.")
+            sys.exit(1)
+    add_json_to_object( irods_session, args.irods_path, data, args.namespace, args.schema, args.uri)
     
 
 def handle_get(args):
@@ -58,7 +65,7 @@ def handle_get(args):
         print(f"structured metadata on {args.irods_path} in namespace {args.namespace}:", file=sys.stderr)
     else:
         print(f"unstructured metadata on {args.irods_path}:", file=sys.stderr)    
-        pretty_list = json.dumps(unstructured_list, indent=4)
+        pretty_list = json.dumps(unstructured_list, indent=4, default=asdict)
         print(pretty_list)
         print("-------")
         print(f"structured metadata on {args.irods_path}:", file=sys.stderr)
@@ -76,13 +83,24 @@ def handle_del(args):
 
 def handle_namespaces(args):
     irods_session = get_irods_session(args)
-    namespaces = get_all_namespaces( irods_session, args.irods_path )
-    pretty_json = json.dumps(namespaces, indent=4)
+    if args.namespace:
+        namespace = get_namespace(irods_session, args.irods_path, args.namespace)
+        pretty_json = json.dumps(namespace, indent=4, default=_json_default)
+        print(pretty_json)
+    else:
+        all_namespaces =  get_all_namespaces( irods_session, args.irods_path )
+        pretty_json = json.dumps(all_namespaces, indent=4, default=_json_default)
 
-    print(f"namespaces in use on {args.irods_path}:", file=sys.stderr)
-    print(pretty_json)
+        print(f"namespaces in use on {args.irods_path}:", file=sys.stderr)
+        print(pretty_json)
 
     
+def handle_rename(args):
+    irods_session = get_irods_session(args)
+    success = rename_namespace( irods_session, args.irods_path, args.old, args.new)
+    print(success)
+
+
 def setup_parser() -> argparse.ArgumentParser:
     session_parser = argparse.ArgumentParser(add_help=False)
     session_parser.add_argument( "--irods-env-file",type=Path, default=Path("~/.irods/irods_environment.json").expanduser(), help="Path to custom iRODS environment JSON file" )
@@ -94,24 +112,31 @@ def setup_parser() -> argparse.ArgumentParser:
     # Subcommand: add
     parser_add = subparsers.add_parser("add", parents=[session_parser], help="add json-document as AVUs to IRODS [under a namespace]")
     parser_add.add_argument( "irods_path", type=str, help="Target iRODS collection or data object" )
-    parser_add.add_argument( "-f", "--file", type=str, help="Filesystem path to the local JSON file containing metadata" )
-    parser_add.add_argument( "-n", "--namespace", type=valid_namespace, default=None, help="Optional namespace string, may only contain [a-ZA-Z_]" )
+    parser_add.add_argument( "-f", "--file", type=str, help="Filesystem path to the local JSON/YAML file containing metadata" )
+    parser_add.add_argument( "-n", "--namespace", type=is_namespace_valid, default=None, help="Optional namespace string, may only contain [a-ZA-Z_]" )
     parser_add.add_argument( "--uri",          type=str, default=None, help="Optional namespace URI" )
     parser_add.add_argument( "-s", "--schema", type=str, default=None, help="Optional path to a JSON schema for validation" )
     
     # Subcommand: get
     parser_get = subparsers.add_parser("get", parents=[session_parser], help="get json-document from IRODS [for a namespace]")
     parser_get.add_argument( "irods_path", type=str, help="Target iRODS collection or data object" )
-    parser_get.add_argument( "-n", "--namespace", type=valid_namespace, default=None, help="Optional namespace string, may only contain [a-ZA-Z_]" )
+    parser_get.add_argument( "-n", "--namespace", type=is_namespace_valid, default=None, help="Optional namespace string, may only contain [a-ZA-Z_]" )
 
     # Subcommand: remove
-    parser_del = subparsers.add_parser("del", parents=[session_parser], help="get json-document from IRODS [for a namespace]")
+    parser_del = subparsers.add_parser("rm", parents=[session_parser], help="remove json-document from IRODS [for a namespace]")
     parser_del.add_argument( "irods_path", type=str, help="Target iRODS collection or data object" )
-    parser_del.add_argument( "-n", "--namespace", type=valid_namespace,  help="Optional namespace string, may only contain [a-ZA-Z_]" )
+    parser_del.add_argument( "-n", "--namespace", type=is_namespace_valid,  help="namespace string, may only contain [a-ZA-Z_]" )
 
     # Subcommand: namespaces
     parser_ns = subparsers.add_parser("namespaces", parents=[session_parser], help="get all namespaces from an IRODS object")
     parser_ns.add_argument( "irods_path", type=str, help="Target iRODS collection or data object" )
+    parser_ns.add_argument( "-n", "--namespace", type=is_namespace_valid, default=None, help="Optional namespace string, may only contain [a-ZA-Z_]" )
+
+    # Subcommand: rename
+    parser_del = subparsers.add_parser("rename", parents=[session_parser], help="rename a namespace / change identifier")
+    parser_del.add_argument( "irods_path", type=str, help="Target iRODS collection or data object" )
+    parser_del.add_argument( "-old", "--old", type=is_namespace_valid,  help="Current namespace string, may only contain [a-ZA-Z_]" )
+    parser_del.add_argument( "-new", "--new", type=is_namespace_valid,  help="New namespace string, may only contain [a-ZA-Z_]" )
 
     return parser
 
@@ -127,6 +152,8 @@ def main():
         handle_del(args)
     elif args.command == "namespaces":
         handle_namespaces(args)
+    elif args.command == "rename":
+        handle_rename(args)
     else:
         parser.print_help()
         sys.exit(1)
