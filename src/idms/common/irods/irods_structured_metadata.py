@@ -2,6 +2,9 @@
 # Use different namespaces for separate json structures
 
 import sys
+import re
+
+from jsonavu.avu2json import RE_UNIT
 from irods.models import CollectionMeta
 from irods.meta import iRODSMeta
 from idms.common.constants.attribute_names import (
@@ -10,33 +13,62 @@ from idms.common.constants.attribute_names import (
     ATTR_NAMESPACE_SCHEMAPATH,
     ATTR_NAMESPACE_INTENDED_USE
 )
+from idms.common.model.dataclasses import (
+    Namespace,
+    AVU
+)
 from idms.common.irods.iqry import qcollmeta
 import jsonavu
 
-_KEY_NAMESPACE_IDENTIFIER = 'name'
-_KEY_NAMESPACE_URI = 'uri'
-_KEY_NAMESPACE_SCHEMAPATH = 'schemapath'
-_KEY_NAMESPACE_INTENDED_USE = 'intended_use'
+def is_namespace_valid(namespace: str) -> bool:
+    """
+    Check whether a namespace matches the expected naming convention,
+    taken from variable RE_UNIT in jsonavu.avu2json
+    ```
+    Regex pattern: '^[a-zA-Z0-9_]+_([0-9]+)_([osbanze])((?<=o)[0-9]+)?((?:#[0-9]+?)*)'
 
-def get_all_namespaces(irods_session, irods_collection_path :str) -> list[dict]:
+        ^                       Start of the string
+        [a-zA-Z0-9_]+           One or more letters, digits, or underscores
+        _                       Literal underscore
+        ([0-9]+)                Capture group 1: one or more digits
+        _                       Literal underscore
+        ([osbanze])             Capture group 2: one of o, s, b, a, n, z, e
+        ((?<=o)[0-9]+)?         Capture group 3: optional digits, only after 'o'
+        ((?:#[0-9]+?)*)         Capture group 4: zero or more '#'-separated numbers
+
+    Important details:
+        1. Positive lookbehind: (?<=o)
+           Checks whether the preceding character is 'o', without consuming it.
+
+        2. Last group: ((?:#[0-9]+?)*)
+           - (?:...)   Non-capturing group
+           - #         Literal hash character
+           - [0-9]+?   One or more digits (lazy matching)
+           - *         Zero or more repetitions
+    ```
+    Args:
+        namespace: Name of the namespace to validate.
+
+    Returns:
+        bool: True if the namespace is valid, otherwise False.
+    """
+    pattern = re.compile(RE_UNIT)
+    root_unit = f"{namespace}_0_s"
+    match = pattern.match(root_unit)
+
+    if not match:
+        print(f"The namespace identifier '{namespace}' is not valid!", file=sys.stderr)
+        sys.exit(1)
+
+    return True
+
+
+def get_all_namespaces(irods_session, irods_collection_path :str) -> list[Namespace]:
     """
     This function will return a list of all used namespaces for structured metadata, along
     with additional information e.g. path to schemafile, schemata-uri if available.
 
-    returns a list of objects containing "namespace", "schemapath", "uri", "intended_use"
-
-    e.g.:
-    {
-       namespace:    "default-meta",
-       uri:          "organisation_name.nl/namespaces/catalog",
-       schemapath:   "/zone/system/schemata/organisation_name/default.json"
-       intended_use: "PROJECT"
-    },
-    {  namespace:    "free-metadata",
-       uri:          None,
-       schemapath:   None,
-       intended_use: None
-    }
+    returns a list of Namespaces
     """
     result = []
 
@@ -50,15 +82,19 @@ def get_all_namespaces(irods_session, irods_collection_path :str) -> list[dict]:
         schema_value = next((x[CollectionMeta.value] for x in collection_metadata if x[CollectionMeta.name] == ATTR_NAMESPACE_SCHEMAPATH + namespace_identifier), None)
         intended_use = next((x[CollectionMeta.value] for x in collection_metadata if x[CollectionMeta.name] == ATTR_NAMESPACE_INTENDED_USE + namespace_identifier), None)
 
-        ns = {_KEY_NAMESPACE_IDENTIFIER: namespace_identifier}
-        if uri_value:
-           ns[_KEY_NAMESPACE_URI] = uri_value
-        if schema_value:
-           ns[_KEY_NAMESPACE_SCHEMAPATH] = schema_value
-        if intended_use:
-           ns[_KEY_NAMESPACE_INTENDED_USE] = intended_use
+        ns = Namespace(
+            identifier=namespace_identifier,
+            uri=uri_value or None,
+            schemapath=schema_value or None,
+            intended_use=intended_use or None,
+        )
         result.append(ns)
     return result
+
+
+def get_namespace(irods_session, irods_collection_path :str, namespace:str) -> list[Namespace]:
+    all_namespaces = get_all_namespaces(irods_session, irods_collection_path)
+    return next((ns for ns in all_namespaces if ns.identifier == namespace), None)
 
 
 def get_json_from_collection(irods_session, collection_path :str, namespace :str) -> dict:
@@ -75,11 +111,8 @@ def get_json_from_collection(irods_session, collection_path :str, namespace :str
     collection_metadata = qcollmeta(irods_session, collection_path)
 
     jsonavu_metadata_for_ns = [
-            {
-                'a': record[CollectionMeta.name],
-                'v': record[CollectionMeta.value],
-                'u': record[CollectionMeta.units]
-            } for record in collection_metadata if record[CollectionMeta.units] and record[CollectionMeta.units].startswith(namespace)
+            AVU(record[CollectionMeta.name], record[CollectionMeta.value], record[CollectionMeta.units])
+            for record in collection_metadata if record[CollectionMeta.units] and record[CollectionMeta.units].startswith(namespace)
     ]
     data = jsonavu.avu2json(jsonavu_metadata_for_ns, namespace) or None
     return data
@@ -107,24 +140,25 @@ def get_all_metadata_as_json(irods_session, collection_path: str) -> tuple[dict,
     namespaces = get_all_namespaces(irods_session, collection_path)
 
     for namespace in namespaces:
-        name = namespace['name']
+        name = namespace.identifier
         jsonavu_metadata_for_ns = [
-            {
-                'a': record[CollectionMeta.name],
-                'v': record[CollectionMeta.value],
-                'u': record[CollectionMeta.units]
-            } for record in collection_metadata
+            AVU( record[CollectionMeta.name], record[CollectionMeta.value],  record[CollectionMeta.units])
+            for record in collection_metadata
                  if record[CollectionMeta.units] and record[CollectionMeta.units].startswith(name + "_")
         ]
         data = jsonavu.avu2json(jsonavu_metadata_for_ns, name) #or {}
         structured_metadata[name] = data
 
     # now add the unstructured metadata
-    namespace_names = tuple([x['name'] for x in namespaces])
+    namespace_names = tuple([f"{ns.identifier}_" for ns in namespaces])
 
     # unstructured metadata has no unit starting with any of the namespace names
-    unstructured_metadata = [{'a': item[CollectionMeta.name], 'v': item[CollectionMeta.value], 'u': item[CollectionMeta.units]} for item in collection_metadata
-                                 if not (item[CollectionMeta.units] and item[CollectionMeta.units].startswith(namespace_names))]
+    unstructured_metadata = [ AVU(a = item[CollectionMeta.name],
+                                  v = item[CollectionMeta.value],
+                                  u = item[CollectionMeta.units])
+                              for item in collection_metadata
+                              if not (item[CollectionMeta.units] and item[CollectionMeta.units].startswith(namespace_names))
+                            ]
     return structured_metadata, unstructured_metadata
 
 
@@ -154,7 +188,7 @@ def add_json_to_object(
     # TODO Make this work for data objects
 
     namespaces = get_all_namespaces(irods_session, object_path)
-    matching_namespaces = [n for n in namespaces if n[_KEY_NAMESPACE_IDENTIFIER] == namespace]
+    matching_namespaces = [n for n in namespaces if n.identifier == namespace]
     if matching_namespaces:
         print(f"The namespace {namespace} is already in use, will remove data first!", file=sys.stderr)
         remove_json_from_object(irods_session, object_path, namespace)
@@ -186,14 +220,14 @@ def remove_json_from_object(irods_session, collection_path :str, namespace :str)
         irods_session: the active iRODS session
         object_path (str): the iRODS path of the collection
         namespace (str): the name of the namespace
-                
+
     """
     coll = irods_session.collections.get(collection_path)
     # TODO Make this work for data objects
 
     namespaces = get_all_namespaces(irods_session, collection_path)
     matching_namespace = next(
-        (n for n in namespaces if n[_KEY_NAMESPACE_IDENTIFIER] == namespace),
+        (n for n in namespaces if n.identifier == namespace),
         None,
     )
 
@@ -203,7 +237,7 @@ def remove_json_from_object(irods_session, collection_path :str, namespace :str)
     collection_metadata = coll.metadata.items()
     for avu in collection_metadata:
         # The trailing underscore is important, otherwise one namespace-prefix could match another namespace
-        if avu.units and avu.units.startswith(f"{matching_namespace[_KEY_NAMESPACE_IDENTIFIER]}_"):
+        if avu.units and avu.units.startswith(f"{matching_namespace.identifier}_"):
             coll.metadata.remove(avu)
 
     # Finally remove the namespace itself and its additional attributes
@@ -220,3 +254,38 @@ def remove_json_from_object(irods_session, collection_path :str, namespace :str)
         if m.name == ATTR_NAMESPACE and m.value == namespace:
             coll.metadata.remove(m)
     return
+
+
+def rename_namespace(irods_session, irods_collection_path :str, old_name: str, new_name: str) -> bool:
+    """
+
+    Args:
+        irods_session (_type_): _description_
+        irods_collection_path (str): _description_
+        old_name (str): _description_
+        new_name (str): _description_
+
+    Returns:
+        bool: _description_
+    """
+    is_namespace_valid(old_name)
+    is_namespace_valid(new_name)
+
+    existing_namespaces = get_all_namespaces(irods_session, irods_collection_path)
+    if next((ns for ns in existing_namespaces if ns.identifier == new_name), None):
+        print(f"The new namespace identifier {new_name} already exists!", file=sys.stderr)
+        sys.exit(1)
+
+    existing_namespace = next((ns for ns in existing_namespaces if ns.identifier == old_name), None)
+    if not existing_namespace:
+        print(f"The old namespace identifier {old_name} doesn't exist", file=sys.stderr)
+        sys.exit(1)
+
+    schemapath = existing_namespace.schemapath
+    uri = existing_namespace.uri
+    intended_use = existing_namespace.intended_use
+    data = get_json_from_collection(irods_session, irods_collection_path, old_name)
+
+    add_json_to_object(irods_session, irods_collection_path, data, new_name, schemapath, uri, intended_use)
+    remove_json_from_object(irods_session, irods_collection_path, old_name)
+    return True
