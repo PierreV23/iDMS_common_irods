@@ -11,7 +11,8 @@ description = "Utilities to work with IRODS components (AVUs, physical objects, 
 dependencies = [
     "idms-common-constants>=0.0.16",
     "python-irodsclient",
-    "APScheduler"
+    "APScheduler",
+    "irods_avu_json"
 ]
 
 [project.scripts]
