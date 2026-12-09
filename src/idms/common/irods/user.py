@@ -31,7 +31,7 @@ def decrypt(encrypted: str):
 T = TypeVar("T", default=str)
 
 class User(Generic[T]):
-    irods_env: iRODSConfig # zone info / zone ssl config
+    irods_config: iRODSConfig # zone info / zone ssl config
     username: str
 
     _encrypted_secret: T
@@ -60,7 +60,7 @@ class User(Generic[T]):
         return secret
 
     @classmethod
-    def login(cls, irods_config: iRODSConfig, username: str, password: str) -> Self:
+    def login(cls, irods_config: iRODSConfig, username: str, password: str, *args, **kwargs) -> Self:
         try:
             match irods_config.authentication_scheme:
                 case "pam_password":
@@ -71,7 +71,7 @@ class User(Generic[T]):
                     raise UserUnsupportedScheme
 
 
-            user = cls(irods_config, username, cls._encrypt(secret))
+            user = cls(irods_config, username, cls._encrypt(secret), *args, **kwargs)
         except cls.AUTH_EXCEPTIONS as e:
             raise UserAuthFailure(username) from e
         return user
